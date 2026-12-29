@@ -1,0 +1,22 @@
+# Rota'yı açma
+
+1. `Baslat.cmd` dosyasına çift tıkla.
+2. Uygulama `http://127.0.0.1:8087` adresinde açılır. Açılan pencere açık kalmalıdır.
+3. **Yeni başvuru** ile şirket ve pozisyon ekle; başvurunun durumunu seç.
+4. Görüşme tarihini ekleyip durumu **Görüşme** seçersen ajandada görünür.
+
+Üst menüden başvurularına, görüşmelerine ve hazırlık rehberine geçebilirsin. Bilgisayarda başvuru kartını başka aşamaya sürükleyip bırakmak durumu kaydeder. Telefonda veya klavyeyle aynı işlem kartın altındaki durum menüsünden yapılır. Cihazında hareketleri azaltma seçeneği açıksa arayüz animasyonları kapatılır.
+
+**Örneklerle keşfet**, altı kurgusal başvuru ekler. Üstteki **Örnekleri temizle** düğmesiyle kaldırabilirsin; kendi eklediğin kayıtlar silinmez.
+
+Arama ve filtreler birlikte çalışır. **CSV indir**, o anda filtrelere uyan kayıtları indirir. CSV kişisel notlarını da içerir; paylaşmadan önce kontrol et.
+
+## Kod değişince
+
+Önce uygulamayı kapat, `Derle.cmd` dosyasını çalıştır ve `Baslat.cmd` ile tekrar aç. Başka bir bilgisayarda Java 17+, Node.js 22.18+ ve Maven gerekir. İlk kurulum paketleri internetten indirir.
+
+## Veriler
+
+Başvurular `backend/data/` klasöründedir. Sunucuyu kapatıp bu klasörü yedekleyebilirsin. Veritabanını silmek başvuruları siler. Bu klasör GitHub'a yüklenmemesi için `.gitignore` içinde dışarıda tutulur.
+
+Bu sürüm tek kişi ve yerel kullanım içindir. Üye girişi ve internet üzerinden erişim yoktur. Görüşme saatleri bilgisayarının yerel saatine göredir; e-posta veya bildirim gönderilmez.

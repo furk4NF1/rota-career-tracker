@@ -1,0 +1,123 @@
+# Rota — Career Application Tracker
+
+A local job and internship application tracker built with **Java 17, Spring Boot, React and H2**. Its Turkish interface brings opportunities, interview dates and preparation notes into one workspace.
+
+## Features
+
+- Create, edit and delete applications with company, role, job type, work mode, location, listing URL and notes.
+- Track Saved, Applied, Interview, Offer and Rejected stages on a board or table.
+- Move cards between stages with desktop drag and drop; the status menu provides the same action on touch devices and with a keyboard.
+- Horizontal navigation, a navy/lavender theme, animated transitions and an interview timeline. Animations respect the device's reduced-motion preference.
+- Combine Turkish-aware search with stage and job-type filters.
+- View totals, active applications, offers and upcoming interviews.
+- Export filtered applications to UTF-8 CSV with spreadsheet formula protection.
+- Explore six explicitly fictional example applications; remove examples without deleting personal records.
+- Keep data across restarts in a local database. Version checks prevent stale tabs from silently overwriting changes.
+- Responsive layout, keyboard-accessible dialogs and a practical interview preparation guide.
+
+## Windows quick start
+
+Requirements: Java 17+, Node.js 22.18+ (or a newer supported major), npm and Maven 3.6.3+ on PATH.
+
+1. Run `Derle.cmd` to build React and package it inside the Java application.
+2. Run `Baslat.cmd` to open **http://127.0.0.1:8087**.
+3. Keep the startup window open while using the app.
+
+The first build needs internet access. No Docker or separate database server is required. The initial workspace is empty; **Örneklerle keşfet** adds fictional examples.
+
+In the original development workspace, the build script also recognizes Maven under `../../tools/`. On other computers, install Maven on PATH. Stop the application and run `Derle.cmd` after editing source code. `Baslat.cmd` automatically builds only when the JAR is missing.
+
+## Development
+
+In separate terminals:
+
+```sh
+cd backend
+mvn spring-boot:run
+```
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+React runs on `http://127.0.0.1:5178` and proxies `/api` to Java on port 8087. The packaged application serves both from port 8087.
+
+Manual production build:
+
+```sh
+cd frontend
+npm ci
+npm run build
+cd ..
+node scripts/copy-frontend.mjs
+cd backend
+mvn package
+java -jar target/career-tracker.jar
+```
+
+Do not run `mvn clean` between copying the frontend and packaging; it removes the copied assets. After a clean, repeat the frontend copy step.
+
+## Architecture
+
+```text
+backend/src/main/java/com/furkan/rota/
+  controller/    HTTP endpoints and API errors
+  service/       Business rules, version checks, example-data operations
+  repository/    Spring Data JPA persistence
+  model/         Application entity and enums
+  dto/           Validated request records
+  config/        Local-host and browser-origin checks
+backend/src/main/resources/
+  schema.sql     Idempotent initial schema
+  application.properties
+frontend/src/
+  main.jsx       Workspace, board, table and interview views
+  components/    Dialog and application form
+  domain.js      Search, dates, interview ordering and CSV conversion
+  api.js         API client
+  styles.css     Responsive design
+scripts/         Frontend packaging and startup helpers
+tests/           Isolated API integration checks
+```
+
+React sends a request to the controller; the service validates the workflow and record version; the repository persists it to H2. The refreshed list updates the board and summary cards.
+
+## API
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | Service identity and health |
+| GET / POST | `/api/applications` | List / create |
+| PUT | `/api/applications/{id}` | Edit using current `version` |
+| PATCH | `/api/applications/{id}/status` | Change `status` with `version` |
+| DELETE | `/api/applications/{id}?version=...` | Delete with a version check |
+| POST | `/api/examples` | Add examples only to an empty workspace |
+| DELETE | `/api/examples` | Remove example records only |
+
+Writes require `X-Rota-Client: web`. Untrusted browser origins and host names are rejected. These are local-app protections, not user authentication.
+
+## Verification
+
+```sh
+cd frontend
+npm test
+npm run build
+cd ..
+node --test tests/api.test.mjs
+```
+
+Build the JAR before running API tests. They start Java on an available port with a temporary database, check CRUD, validation, conflicts, browser-origin restrictions, persistence after restart and selective example deletion. They stop their own server and clean up their temporary database. Do not rebuild the JAR while these tests run.
+
+Frontend tests cover Turkish search, combined filters, interview ordering, local dates and CSV escaping. `mvn package` alone does not run the Node-based API tests.
+
+## Scope and data
+
+This is a **single-user local application**, bound to `127.0.0.1`. It has no accounts, cloud sync, automatic applications, email reminders or external job-board integration. Interview times use the computer's local timezone; notifications are not sent.
+
+The launcher stores records in `backend/data/`. Stop the app before backing up that directory. Database files, build outputs, dependencies and logs are ignored by Git. Do not commit personal application notes or database files.
+
+The initial schema uses `CREATE TABLE IF NOT EXISTS` and is validated at startup. Future schema changes need a migration that preserves existing data. Multi-user hosting would require authentication, ownership checks, HTTPS and production infrastructure.
+
+Türkçe başlangıç: [KURULUM.md](KURULUM.md).
