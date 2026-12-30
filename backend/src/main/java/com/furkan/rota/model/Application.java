@@ -21,6 +21,9 @@ public class Application {
     @Enumerated(EnumType.STRING) @Column(nullable=false, length=24) public Status status;
     @Column(name="applied_on", nullable=false) public LocalDate appliedOn;
     @Column(name="interview_at") public LocalDateTime interviewAt;
+    @Column(name="follow_up_on") public LocalDate followUpOn;
+    @Column(name="follow_up_note", nullable=false, length=240) public String followUpNote = "";
+    @Column(name="follow_up_done", nullable=false) public boolean followUpDone;
     @Column(nullable=false, length=1000) public String link;
     @Column(nullable=false, length=4000) public String notes;
     @Column(nullable=false) public boolean demo;

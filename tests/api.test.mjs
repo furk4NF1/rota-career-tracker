@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -41,13 +41,45 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       assert.equal(hostStatus,403);
     });
     await t.test('creates and updates a real record with conflict protection',async()=>{
-      const create=await call('/applications','POST',valid);assert.equal(create.status,201);app=create.body;assert.equal(app.demo,false);
+      const create=await call('/applications','POST',valid);assert.equal(create.status,201,JSON.stringify(create.body));app=create.body;assert.equal(app.demo,false);
       const update=await call(`/applications/${app.id}`,'PUT',{...valid,company:'Güncel Firma',version:app.version});assert.equal(update.status,200);assert.ok(update.body.version>app.version);
       assert.equal((await call(`/applications/${app.id}`,'PUT',{...valid,version:app.version})).status,409);app=update.body;
       const patch=await call(`/applications/${app.id}/status`,'PATCH',{status:'INTERVIEW',version:app.version});assert.equal(patch.status,200);app=patch.body;
       assert.equal((await call('/examples','POST')).status,409);
     });
-    await t.test('records survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');});
+    await t.test('upgrades the previous table layout without changing existing applications',async()=>{
+      await stop();
+      // Reproduce the previous schema only in this test's disposable database.
+      const h2=execFileSync('jar',['tf',jar],{encoding:'utf8'}).split(/\r?\n/).find(line=>/^BOOT-INF\/lib\/h2-[\w.\-]+\.jar$/.test(line));
+      assert.ok(h2,'packaged H2 dependency');
+      execFileSync('jar',['xf',jar,h2],{cwd:dir});
+      const output=execFileSync('java',['-cp',join(dir,h2),'org.h2.tools.Shell','-url','jdbc:h2:file:./data/rota','-user','sa','-password','','-sql','ALTER TABLE applications DROP COLUMN follow_up_on; ALTER TABLE applications DROP COLUMN follow_up_note; ALTER TABLE applications DROP COLUMN follow_up_done;'],{cwd:dir,encoding:'utf8'});
+      assert.ok(!output.includes('Error:'),output);
+      await start();
+      const rows=(await call('/applications')).body;
+      assert.equal(rows.length,1);assert.equal(rows[0].id,app.id);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].notes,'Deneme');assert.equal(rows[0].version,app.version);
+      assert.equal(rows[0].followUpOn,null);assert.equal(rows[0].followUpNote,'');assert.equal(rows[0].followUpDone,false);
+    });
+    await t.test('follow-up validates scheduling, completes and reopens with version checks',async()=>{
+      const endpoint=`/applications/${app.id}/follow-up`;
+      assert.equal((await call(endpoint,'PATCH',{completed:true,version:app.version})).status,400);
+      assert.equal((await call('/applications','POST',{...valid,followUpNote:'Send portfolio'})).status,400);
+      assert.equal((await call('/applications','POST',{...valid,followUpDone:true})).status,400);
+      assert.equal((await call('/applications','POST',{...valid,followUpOn:'2026-12-31',followUpNote:'x'.repeat(241)})).status,400);
+      const scheduled=await call(`/applications/${app.id}`,'PUT',{...app,followUpOn:'2026-12-31',followUpNote:'  Send portfolio  ',followUpDone:false});
+      assert.equal(scheduled.status,200);app=scheduled.body;assert.equal(app.followUpNote,'Send portfolio');
+      const oldVersion=app.version;
+      assert.equal((await call(endpoint,'PATCH',{completed:true,version:app.version},{Origin:'https://evil.example'})).status,403);
+      assert.equal((await call(endpoint,'PATCH',{completed:true})).status,400);
+      const done=await call(endpoint,'PATCH',{completed:true,version:app.version});assert.equal(done.status,200);app=done.body;assert.equal(app.followUpDone,true);assert.equal(app.status,'INTERVIEW');
+      assert.equal((await call(endpoint,'PATCH',{completed:false,version:oldVersion})).status,409);
+      const reopened=await call(endpoint,'PATCH',{completed:false,version:app.version});assert.equal(reopened.status,200);app=reopened.body;assert.equal(app.followUpDone,false);
+    });
+    await t.test('records and follow-ups survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');assert.equal(rows[0].followUpOn,'2026-12-31');assert.equal(rows[0].followUpNote,'Send portfolio');assert.equal(rows[0].followUpDone,false);});
+    await t.test('clearing a follow-up leaves application details intact',async()=>{
+      const cleared=await call(`/applications/${app.id}`,'PUT',{...app,followUpOn:null,followUpNote:'',followUpDone:false});assert.equal(cleared.status,200);app=cleared.body;
+      assert.equal(app.followUpOn,null);assert.equal(app.followUpNote,'');assert.equal(app.company,'Güncel Firma');assert.equal(app.notes,'Deneme');
+    });
     await t.test('delete enforces version and returns not-found for missing records',async()=>{
       assert.equal((await call(`/applications/${app.id}?version=0`,'DELETE')).status,409);
       assert.equal((await call(`/applications/${app.id}?version=${app.version}`,'DELETE')).status,204);

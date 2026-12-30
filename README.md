@@ -10,6 +10,8 @@ A local job and internship application tracker built with **Java 17, Spring Boot
 - Horizontal navigation, a navy/lavender theme, animated transitions and an interview timeline. Animations respect the device's reduced-motion preference.
 - Combine Turkish-aware search with stage and job-type filters.
 - View totals, active applications, offers and upcoming interviews.
+- Plan one follow-up per application with a date and a short next step. Review overdue, today, upcoming and completed tasks, then complete or reopen them without changing the application stage.
+- See follow-up badges on application cards and an attention summary on the overview. CSV exports include the follow-up date, note and completion status.
 - Export filtered applications to UTF-8 CSV with spreadsheet formula protection.
 - Explore six explicitly fictional example applications; remove examples without deleting personal records.
 - Keep data across restarts in a local database. Version checks prevent stale tabs from silently overwriting changes.
@@ -92,6 +94,7 @@ React sends a request to the controller; the service validates the workflow and 
 | GET / POST | `/api/applications` | List / create |
 | PUT | `/api/applications/{id}` | Edit using current `version` |
 | PATCH | `/api/applications/{id}/status` | Change `status` with `version` |
+| PATCH | `/api/applications/{id}/follow-up` | Set `completed` (boolean) with the current `version` |
 | DELETE | `/api/applications/{id}?version=...` | Delete with a version check |
 | POST | `/api/examples` | Add examples only to an empty workspace |
 | DELETE | `/api/examples` | Remove example records only |
@@ -110,7 +113,7 @@ node --test tests/api.test.mjs
 
 Build the JAR before running API tests. They start Java on an available port with a temporary database, check CRUD, validation, conflicts, browser-origin restrictions, persistence after restart and selective example deletion. They stop their own server and clean up their temporary database. Do not rebuild the JAR while these tests run.
 
-Frontend tests cover Turkish search, combined filters, interview ordering, local dates and CSV escaping. `mvn package` alone does not run the Node-based API tests.
+Frontend tests cover Turkish search, combined filters, interview ordering, local dates, follow-up buckets and CSV escaping. API tests also verify follow-up validation, completion/reopening, stale updates, persistence and upgrading an old table layout in a disposable database. The migration test uses the JDK `jar` tool to run the packaged H2 utility. `mvn package` alone does not run the Node-based API tests.
 
 ## Scope and data
 
@@ -118,6 +121,8 @@ This is a **single-user local application**, bound to `127.0.0.1`. It has no acc
 
 The launcher stores records in `backend/data/`. Stop the app before backing up that directory. Database files, build outputs, dependencies and logs are ignored by Git. Do not commit personal application notes or database files.
 
-The initial schema uses `CREATE TABLE IF NOT EXISTS` and is validated at startup. Future schema changes need a migration that preserves existing data. Multi-user hosting would require authentication, ownership checks, HTTPS and production infrastructure.
+The schema uses `CREATE TABLE IF NOT EXISTS` and is validated at startup. The follow-up upgrade adds nullable `follow_up_on`, a blank `follow_up_note` and false `follow_up_done` using idempotent `ADD COLUMN IF NOT EXISTS` statements. Existing applications and notes are preserved. Stop the application and back up `backend/data/` before upgrading. Future schema changes also need data-preserving migrations. Multi-user hosting would require authentication, ownership checks, HTTPS and production infrastructure.
+
+Follow-ups are an in-app checklist, not automatic email or operating-system reminders. They use the computer's calendar date, refresh as the day changes and remain independent of application stages. Editing a follow-up's date or note in the form reopens it; clearing the follow-up leaves the application intact. Each application stores only its current follow-up, not a task history.
 
 Türkçe başlangıç: [KURULUM.md](KURULUM.md).

@@ -9,7 +9,18 @@ export const jobTypes={INTERNSHIP:'Staj', FULL_TIME:'Tam zamanlı', PART_TIME:'Y
 export const modes={REMOTE:'Uzaktan', HYBRID:'Hibrit', OFFICE:'Ofiste'};
 export const localDate=(date=new Date())=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 export const formatDate=(value,options={day:'numeric',month:'short'})=>value?new Intl.DateTimeFormat('tr-TR',options).format(new Date(value.length===10?value+'T12:00:00':value)):'Tarih yok';
-export const blankApplication=()=>({company:'',position:'',jobType:'INTERNSHIP',workMode:'HYBRID',location:'',status:'SAVED',appliedOn:localDate(),interviewAt:'',link:'',notes:''});
+export const blankApplication=()=>({company:'',position:'',jobType:'INTERNSHIP',workMode:'HYBRID',location:'',status:'SAVED',appliedOn:localDate(),interviewAt:'',link:'',notes:'',followUpOn:'',followUpNote:'',followUpDone:false});
+export function followUpBucket(app,today=localDate()){
+  if(!app.followUpOn)return null;
+  if(app.followUpDone)return 'done';
+  return app.followUpOn<today?'overdue':app.followUpOn===today?'today':'upcoming';
+}
+export function followUps(items,today=localDate()){
+  const groups={overdue:[],today:[],upcoming:[],done:[]};
+  for(const app of items){const bucket=followUpBucket(app,today);if(bucket)groups[bucket].push(app);}
+  for(const rows of Object.values(groups)) rows.sort((a,b)=>a.followUpOn.localeCompare(b.followUpOn)||a.company.localeCompare(b.company,'tr-TR')||a.id-b.id);
+  return groups;
+}
 export function filterApplications(items,search,status,type){
   const needle=search.trim().toLocaleLowerCase('tr-TR');
   return items.filter(a=>(!status||a.status===status)&&(!type||a.jobType===type)&&(!needle||`${a.company} ${a.position} ${a.location} ${a.notes}`.toLocaleLowerCase('tr-TR').includes(needle)));
@@ -24,6 +35,6 @@ export function csvCell(value){
   return '"'+text.replaceAll('"','""')+'"';
 }
 export function toCsv(items){
-  const rows=[['Şirket','Pozisyon','Tür','Çalışma şekli','Konum','Durum','Kayıt tarihi','Görüşme','İlan','Notlar'],...items.map(a=>[a.company,a.position,jobTypes[a.jobType],modes[a.workMode],a.location,statuses[a.status].label,a.appliedOn,a.interviewAt||'',a.link,a.notes])];
+  const rows=[['Şirket','Pozisyon','Tür','Çalışma şekli','Konum','Durum','Kayıt tarihi','Görüşme','İlan','Notlar','Takip tarihi','Sonraki adım','Takip durumu'],...items.map(a=>[a.company,a.position,jobTypes[a.jobType],modes[a.workMode],a.location,statuses[a.status].label,a.appliedOn,a.interviewAt||'',a.link,a.notes,a.followUpOn||'',a.followUpNote||'',a.followUpOn?(a.followUpDone?'Tamamlandı':'Bekliyor'):''])];
   return '\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
 }

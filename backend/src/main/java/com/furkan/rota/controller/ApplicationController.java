@@ -23,6 +23,8 @@ public class ApplicationController {
     @PutMapping("/applications/{id}") public Application update(@PathVariable long id, @Valid @RequestBody ApplicationInput input) { return service.update(id,input); }
     public record StatusInput(@NotNull Application.Status status, @NotNull @PositiveOrZero Long version) {}
     @PatchMapping("/applications/{id}/status") public Application status(@PathVariable long id, @Valid @RequestBody StatusInput input) { return service.changeStatus(id,input.status(),input.version()); }
+    public record FollowUpInput(@NotNull Boolean completed, @NotNull @PositiveOrZero Long version) {}
+    @PatchMapping("/applications/{id}/follow-up") public Application followUp(@PathVariable long id, @Valid @RequestBody FollowUpInput input) { return service.completeFollowUp(id,input.completed(),input.version()); }
     @DeleteMapping("/applications/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long id, @RequestParam long version) { service.delete(id,version); }
     @PostMapping("/examples") public List<Application> examples() { return service.addExamples(); }

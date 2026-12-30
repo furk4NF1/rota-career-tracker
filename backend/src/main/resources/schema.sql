@@ -15,3 +15,8 @@ CREATE TABLE IF NOT EXISTS applications (
   updated_at TIMESTAMP NOT NULL,
   version BIGINT NOT NULL
 );
+
+-- Additive upgrade: keep all existing applications and initialize an empty follow-up.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS follow_up_on DATE;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS follow_up_note VARCHAR(240) DEFAULT '' NOT NULL;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS follow_up_done BOOLEAN DEFAULT FALSE NOT NULL;

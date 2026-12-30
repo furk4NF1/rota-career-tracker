@@ -43,6 +43,16 @@ public class ApplicationService {
         return repository.saveAndFlush(app);
     }
 
+    public Application completeFollowUp(long id, boolean completed, Long version) {
+        Application app = find(id);
+        checkVersion(app, version);
+        if (app.followUpOn == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Önce bir takip tarihi belirle.");
+        app.followUpDone = completed;
+        app.updatedAt = LocalDateTime.now();
+        return repository.saveAndFlush(app);
+    }
+
     public void delete(long id, long version) {
         Application app = find(id);
         checkVersion(app, version);
@@ -70,6 +80,12 @@ public class ApplicationService {
         }
         if (input.appliedOn().isAfter(LocalDate.now()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kayıt / başvuru tarihi gelecekte olamaz.");
+        String followUpNote = input.followUpNote() == null ? "" : input.followUpNote().trim();
+        if (input.followUpOn() == null && (!followUpNote.isEmpty() || Boolean.TRUE.equals(input.followUpDone())))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Takip adımı için bir tarih belirle.");
+        app.followUpOn = input.followUpOn();
+        app.followUpNote = followUpNote;
+        app.followUpDone = Boolean.TRUE.equals(input.followUpDone());
         app.company=input.company().trim(); app.position=input.position().trim();
         app.jobType=input.jobType(); app.workMode=input.workMode(); app.location=input.location().trim();
         app.status=input.status(); app.appliedOn=input.appliedOn(); app.interviewAt=input.interviewAt();
@@ -87,7 +103,7 @@ public class ApplicationService {
         return list();
     }
     private void example(String company, String position, JobType type, WorkMode mode, String location, Status status, int daysAgo, Integer interviewDays, String notes) {
-        Application app=create(new ApplicationInput(company,position,type,mode,location,status,LocalDate.now().minusDays(daysAgo),interviewDays==null?null:LocalDate.now().plusDays(interviewDays).atTime(14,30),"",notes,null));
+        Application app=create(new ApplicationInput(company,position,type,mode,location,status,LocalDate.now().minusDays(daysAgo),interviewDays==null?null:LocalDate.now().plusDays(interviewDays).atTime(14,30),"",notes,null,null,"",false));
         app.demo=true;
         repository.save(app);
     }

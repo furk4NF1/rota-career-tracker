@@ -4,6 +4,9 @@
 2. Uygulama `http://127.0.0.1:8087` adresinde açılır. Açılan pencere açık kalmalıdır.
 3. **Yeni başvuru** ile şirket ve pozisyon ekle; başvurunun durumunu seç.
 4. Görüşme tarihini ekleyip durumu **Görüşme** seçersen ajandada görünür.
+5. Başvuru formundaki **Sonraki adımın** bölümüne takip tarihi ve yapılacak işi yaz. **Takip planı** menüsünden geciken, bugünkü, yaklaşan ve tamamlanan adımları görebilirsin.
+
+Takip adımlarını **Tamamla** ile işaretleyebilir, **Yeniden aç** ile bekleyenlere geri alabilirsin. Tarih veya yapılacak adım değişince takip yeniden bekleyen olur. **Takibi kaldır** seçeneği form kaydedildiğinde yalnızca takibi kaldırır. Her başvuruda tek bir güncel takip adımı tutulur; geçmiş görev arşivi oluşmaz. Bu işlem başvurunun aşamasını değiştirmez. Takipler yalnızca uygulama içinde gösterilir; otomatik e-posta veya sistem bildirimi gönderilmez.
 
 Üst menüden başvurularına, görüşmelerine ve hazırlık rehberine geçebilirsin. Bilgisayarda başvuru kartını başka aşamaya sürükleyip bırakmak durumu kaydeder. Telefonda veya klavyeyle aynı işlem kartın altındaki durum menüsünden yapılır. Cihazında hareketleri azaltma seçeneği açıksa arayüz animasyonları kapatılır.
 
@@ -18,5 +21,7 @@ Arama ve filtreler birlikte çalışır. **CSV indir**, o anda filtrelere uyan k
 ## Veriler
 
 Başvurular `backend/data/` klasöründedir. Sunucuyu kapatıp bu klasörü yedekleyebilirsin. Veritabanını silmek başvuruları siler. Bu klasör GitHub'a yüklenmemesi için `.gitignore` içinde dışarıda tutulur.
+
+Takip planı güncellemesini ilk açışında gerekli alanlar mevcut veritabanına eklenir; eski başvurular ve notlar korunur. Güncellemeden önce sunucuyu kapatıp `backend/data/` klasörünü yedekle.
 
 Bu sürüm tek kişi ve yerel kullanım içindir. Üye girişi ve internet üzerinden erişim yoktur. Görüşme saatleri bilgisayarının yerel saatine göredir; e-posta veya bildirim gönderilmez.

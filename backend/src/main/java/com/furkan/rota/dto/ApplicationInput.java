@@ -16,5 +16,8 @@ public record ApplicationInput(
     LocalDateTime interviewAt,
     @NotNull @Size(max=1000) String link,
     @NotNull @Size(max=4000) String notes,
-    @PositiveOrZero Long version
+    @PositiveOrZero Long version,
+    LocalDate followUpOn,
+    @Size(max=240) String followUpNote,
+    Boolean followUpDone
 ) {}
