@@ -35,3 +35,17 @@ Başvuru kartına, liste görünümündeki **Detaylar** düğmesine veya bir gö
 - **Tümü / Aşamalar / Notlar** düğmeleri geçmişi filtreler. Yanlış yazılmış bir notu onay vererek silip yeniden ekleyebilirsin; otomatik aşama kayıtları tek tek silinmez.
 - Eski başvurularda geçmiş takibi mevcut durumdan başlar; bilinmeyen geçmiş tarihler oluşturulmaz. Genel notların ve mevcut başvuruların korunur.
 - CSV dosyası güncel başvuru bilgilerini içerir; süreç geçmişini içermez. Geçmiş dahil tam yedek için uygulamayı kapatıp `backend/data/` klasörünü kopyala. Başvuruyu silmek o başvurunun süreç geçmişini de siler.
+
+
+## Mülakat hazırlığı
+
+Bir başvuruyu açıp **Mülakat hazırlığı** bölümüne geç:
+
+1. Beş hazırlık maddesini tamamladıkça işaretle. İlerleme çubuğu bu maddeleri ölçer; mülakat başarısı puanı değildir.
+2. Önerilen sorulardan birini seç veya **Kendi sorunu ekle** ile soru oluştur. En fazla 12 soru saklayabilirsin; cevaplarını kendin yazarsın.
+3. Görüşme sonrası neler sorulduğunu, iyi geçen noktaları ve geliştireceklerini yaz.
+4. **Hazırlığı kaydet** düğmesine bas. İşaretlemeler ve metinler bu düğmeye basınca saklanır.
+
+Soru en fazla 300, cevap 2.000, her değerlendirme alanı 3.000 karakter olabilir. Kaldırdığın soru ve cevap, hazırlığı kaydettiğinde silinir. Bölümler arasında geçerken taslak korunur; kaydetmeden kapatırken uyarı gösterilir. Başka pencerede kayıt değişmişse eski sürüm üzerine yazılmaz; taslağını kopyalayıp güncel kaydı yükleyebilirsin.
+
+Her başvurunun bir güncel hazırlık alanı vardır; farklı görüşme turlarının ayrı arşivi tutulmaz. Mevcut genel notların ve süreç geçmişin korunur. Hazırlık verileri CSV özetinde bulunmaz; tam veritabanı yedeğine dahildir. Başvuruyu silersen ona ait hazırlık verileri de silinir.

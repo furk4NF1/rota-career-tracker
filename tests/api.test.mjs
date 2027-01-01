@@ -68,7 +68,7 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       const h2=execFileSync('jar',['tf',jar],{encoding:'utf8'}).split(/\r?\n/).find(line=>/^BOOT-INF\/lib\/h2-[\w.\-]+\.jar$/.test(line));
       assert.ok(h2,'packaged H2 dependency');
       execFileSync('jar',['xf',jar,h2],{cwd:dir});
-      const output=execFileSync('java',['-cp',join(dir,h2),'org.h2.tools.Shell','-url','jdbc:h2:file:./data/rota','-user','sa','-password','','-sql','DROP TABLE application_events; ALTER TABLE applications DROP COLUMN follow_up_on; ALTER TABLE applications DROP COLUMN follow_up_note; ALTER TABLE applications DROP COLUMN follow_up_done;'],{cwd:dir,encoding:'utf8'});
+      const output=execFileSync('java',['-cp',join(dir,h2),'org.h2.tools.Shell','-url','jdbc:h2:file:./data/rota','-user','sa','-password','','-sql','DROP TABLE preparation_questions; DROP TABLE preparation_tasks; DROP TABLE interview_preparations; DROP TABLE application_events; ALTER TABLE applications DROP COLUMN follow_up_on; ALTER TABLE applications DROP COLUMN follow_up_note; ALTER TABLE applications DROP COLUMN follow_up_done;'],{cwd:dir,encoding:'utf8'});
       assert.ok(!output.includes('Error:'),output);
       await start();
       const rows=(await call('/applications')).body;
@@ -118,7 +118,46 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       const deleted=await call(`${endpoint}/${detail.events[0].id}?version=${app.version}`,'DELETE');assert.equal(deleted.status,200);app=deleted.body.application;
       assert.equal(deleted.body.events.length,before+1);assert.ok(deleted.body.events.some(e=>e.id===savedNoteId));
     });
-    await t.test('records and follow-ups survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');assert.equal(rows[0].followUpOn,'2026-12-31');assert.equal(rows[0].followUpNote,'Send portfolio');assert.equal(rows[0].followUpDone,false);const detail=(await call(`/applications/${app.id}`)).body;assert.equal(detail.events.filter(e=>e.kind==='SNAPSHOT').length,1);assert.ok(detail.events.some(e=>e.id===savedNoteId&&e.kind==='NOTE'));});
+    let savedPreparation;
+    await t.test('preparation starts empty, validates nested input and remains isolated per application',async()=>{
+      const endpoint=`/applications/${app.id}/preparation`;
+      const initial=await call(endpoint);assert.equal(initial.status,200);assert.equal(initial.body.application.version,app.version);
+      const empty=initial.body.preparation;
+      assert.deepEqual(empty.completedTasks,[]);assert.deepEqual(empty.questions,[]);assert.equal(empty.toImprove,'');
+      const draft={...empty,completedTasks:['COMPANY','ROLE'],questions:[{question:'  Bir projeni anlat  ',answer:'  React ve Java ile geliştirdim.\n<script>literal</script>  '}],askedQuestions:'API tasarımı',wentWell:'Projeyi anlattım',toImprove:'SQL pratiği'};
+      for(const invalid of [
+        {...draft,version:null}, {...draft,completedTasks:['INVALID']}, {...draft,completedTasks:[null]},
+        {...draft,questions:[null]}, {...draft,questions:[{question:'   ',answer:''}]},
+        {...draft,questions:[{question:'x'.repeat(301),answer:''}]}, {...draft,questions:[{question:'q',answer:'x'.repeat(2001)}]},
+        {...draft,questions:Array.from({length:13},()=>({question:'q',answer:''}))}, {...draft,toImprove:'x'.repeat(3001)}
+      ])assert.equal((await call(endpoint,'PUT',invalid)).status,400);
+      assert.equal((await call(endpoint,'PUT',draft,{'X-Rota-Client':''})).status,403);
+      assert.equal((await call(endpoint,'PUT',draft,{Origin:'https://evil.example'})).status,403);
+      assert.equal((await call('/applications/999999/preparation')).status,404);
+      assert.equal((await call('/applications/999999/preparation','PUT',draft)).status,404);
+      const saved=await call(endpoint,'PUT',draft);assert.equal(saved.status,200,JSON.stringify(saved.body));app=saved.body.application;
+      savedPreparation=saved.body.preparation;
+      assert.equal(savedPreparation.questions[0].question,'Bir projeni anlat');assert.equal(savedPreparation.questions[0].answer,'React ve Java ile geliştirdim.\n<script>literal</script>');
+      assert.equal(app.status,'INTERVIEW');assert.equal(app.notes,'Deneme');assert.ok(app.version>empty.version);
+      assert.equal((await call(endpoint,'PUT',draft)).status,409);
+      const other=(await call('/applications','POST',valid)).body;
+      assert.deepEqual((await call(`/applications/${other.id}/preparation`)).body.preparation.questions,[]);
+      assert.equal((await call(`/applications/${other.id}?version=${other.version}`,'DELETE')).status,204);
+    });
+    await t.test('preparation edits replace questions and simultaneous saves cannot overwrite each other',async()=>{
+      const endpoint=`/applications/${app.id}/preparation`;
+      const two={...savedPreparation,questions:[{question:'First',answer:'one'},{question:'Second',answer:'two'}]};
+      let result=await call(endpoint,'PUT',two);assert.equal(result.status,200);app=result.body.application;savedPreparation=result.body.preparation;
+      result=await call(endpoint,'PUT',{...savedPreparation,completedTasks:['PORTFOLIO'],questions:[{question:'Second updated',answer:'updated'}]});
+      assert.equal(result.status,200);app=result.body.application;savedPreparation=result.body.preparation;
+      assert.deepEqual(savedPreparation.completedTasks,['PORTFOLIO']);assert.equal(savedPreparation.questions.length,1);assert.equal(savedPreparation.questions[0].answer,'updated');
+      const responses=await Promise.all(['A','B'].map(value=>call(endpoint,'PUT',{...savedPreparation,wentWell:value})));
+      assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+      const winner=responses.find(r=>r.status===200).body;
+      const current=(await call(endpoint)).body;
+      assert.deepEqual(current.preparation,winner.preparation);app=current.application;savedPreparation=current.preparation;
+    });
+    await t.test('records and follow-ups survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');assert.equal(rows[0].followUpOn,'2026-12-31');assert.equal(rows[0].followUpNote,'Send portfolio');assert.equal(rows[0].followUpDone,false);const detail=(await call(`/applications/${app.id}`)).body;assert.equal(detail.events.filter(e=>e.kind==='SNAPSHOT').length,1);assert.ok(detail.events.some(e=>e.id===savedNoteId&&e.kind==='NOTE'));assert.deepEqual((await call(`/applications/${app.id}/preparation`)).body.preparation,savedPreparation);});
     await t.test('clearing a follow-up leaves application details intact',async()=>{
       const cleared=await call(`/applications/${app.id}`,'PUT',{...app,followUpOn:null,followUpNote:'',followUpDone:false});assert.equal(cleared.status,200);app=cleared.body;
       assert.equal(app.followUpOn,null);assert.equal(app.followUpNote,'');assert.equal(app.company,'Güncel Firma');assert.equal(app.notes,'Deneme');
@@ -131,6 +170,8 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
     });
     await t.test('demo reset removes only example records',async()=>{
       const demo=await call('/examples','POST');assert.equal(demo.status,200);assert.equal(demo.body.length,6);assert.ok(demo.body.every(a=>a.demo));
+      const demoApp=demo.body[0];const prep=(await call(`/applications/${demoApp.id}/preparation`)).body.preparation;
+      assert.equal((await call(`/applications/${demoApp.id}/preparation`,'PUT',{...prep,questions:[{question:'demo',answer:'demo'}],completedTasks:['ROLE']})).status,200);
       assert.equal((await call('/applications','POST',valid)).status,201);
       assert.equal((await call('/examples','DELETE')).status,204);
       const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].demo,false);

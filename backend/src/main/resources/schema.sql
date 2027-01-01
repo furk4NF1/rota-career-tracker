@@ -37,3 +37,26 @@ CREATE INDEX IF NOT EXISTS ix_application_events_timeline ON application_events(
 INSERT INTO application_events (application_id, kind, to_status, body, created_at)
 SELECT a.id, 'SNAPSHOT', a.status, '', CURRENT_TIMESTAMP FROM applications a
 WHERE NOT EXISTS (SELECT 1 FROM application_events e WHERE e.application_id = a.id);
+
+-- Preparation starts empty; it never changes existing notes, stages or event history.
+CREATE TABLE IF NOT EXISTS interview_preparations (
+  application_id BIGINT PRIMARY KEY,
+  asked_questions VARCHAR(3000) NOT NULL,
+  went_well VARCHAR(3000) NOT NULL,
+  to_improve VARCHAR(3000) NOT NULL,
+  CONSTRAINT fk_preparation_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS preparation_tasks (
+  application_id BIGINT NOT NULL,
+  task VARCHAR(24) NOT NULL,
+  PRIMARY KEY (application_id, task),
+  CONSTRAINT fk_preparation_tasks FOREIGN KEY (application_id) REFERENCES interview_preparations(application_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS preparation_questions (
+  application_id BIGINT NOT NULL,
+  question_index INTEGER NOT NULL,
+  question VARCHAR(300) NOT NULL,
+  answer VARCHAR(2000) NOT NULL,
+  PRIMARY KEY (application_id, question_index),
+  CONSTRAINT fk_preparation_questions FOREIGN KEY (application_id) REFERENCES interview_preparations(application_id) ON DELETE CASCADE
+);
