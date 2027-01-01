@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterApplications,upcomingInterviews,toCsv,localDate,followUps,followUpBucket} from '../src/domain.js';
+import {filterApplications,upcomingInterviews,toCsv,localDate,followUps,followUpBucket,eventTitle} from '../src/domain.js';
 const base={company:'İzmir Yazılım',position:'React Stajyeri',location:'İzmir',notes:'SQL pratiği',status:'INTERVIEW',jobType:'INTERNSHIP',workMode:'HYBRID',appliedOn:'2026-12-20',interviewAt:'2026-12-28T14:30',link:''};
 test('search handles Turkish characters and combines filters',()=>{
   assert.equal(filterApplications([base],'izmir','INTERVIEW','INTERNSHIP').length,1);
@@ -34,4 +34,12 @@ test('CSV exports follow-up details with formula protection and no status for an
   assert.ok(csv.includes('"Takip tarihi";"Sonraki adım";"Takip durumu"'));
   assert.ok(csv.includes('"2026-12-31";"\'=HYPERLINK(""x"")";"Tamamlandı"'));
   assert.ok(toCsv([base]).endsWith(';"";"";""'));
+});
+
+// Imported records must never be presented as newly applied or as reconstructed history.
+test('timeline distinguishes imported snapshots, new records, status changes and notes',()=>{
+  assert.equal(eventTitle({kind:'SNAPSHOT',toStatus:'INTERVIEW'}),'Geçmiş takibi başladı · Görüşme');
+  assert.equal(eventTitle({kind:'CREATED',toStatus:'SAVED'}),'Rota’ya eklendi · Kaydedildi');
+  assert.equal(eventTitle({kind:'STATUS_CHANGED',fromStatus:'OFFER',toStatus:'APPLIED'}),'Teklif → Başvuruldu');
+  assert.equal(eventTitle({kind:'NOTE',body:'<script>'}),'Gelişme notu');
 });

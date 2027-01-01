@@ -1,5 +1,6 @@
 import React from 'react';
 const paths={
+  edit:'m16 3 5 5-12 12-6 1 1-6z M14 5l5 5',
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   briefcase:'M8 7V4h8v3 M3 8h18v12H3z M3 12l9 4 9-4 M10 14h4',
   calendar:'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 17h2',

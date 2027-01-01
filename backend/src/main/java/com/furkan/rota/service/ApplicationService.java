@@ -4,6 +4,8 @@ import com.furkan.rota.dto.ApplicationInput;
 import com.furkan.rota.model.Application;
 import com.furkan.rota.model.Application.*;
 import com.furkan.rota.repository.ApplicationRepository;
+import com.furkan.rota.repository.ApplicationEventRepository;
+import com.furkan.rota.model.ApplicationEvent;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +19,11 @@ import java.util.List;
 @Transactional
 public class ApplicationService {
     private final ApplicationRepository repository;
-    public ApplicationService(ApplicationRepository repository) { this.repository = repository; }
+    private final ApplicationEventRepository events;
+    public ApplicationService(ApplicationRepository repository, ApplicationEventRepository events) {
+        this.repository = repository;
+        this.events = events;
+    }
     @Transactional(readOnly=true)
     public List<Application> list() { return repository.findAllByOrderByUpdatedAtDescIdDesc(); }
 
@@ -25,22 +31,72 @@ public class ApplicationService {
         Application app = new Application();
         app.createdAt = LocalDateTime.now();
         apply(app, input);
-        return repository.saveAndFlush(app);
+        repository.saveAndFlush(app);
+        recordEvent(app, ApplicationEvent.Kind.CREATED, null, app.status, "");
+        return app;
     }
 
     public Application update(long id, ApplicationInput input) {
         Application app = find(id);
         checkVersion(app, input.version());
+        Status previous = app.status;
         apply(app, input);
-        return repository.saveAndFlush(app);
+        repository.saveAndFlush(app);
+        if (previous != app.status) recordEvent(app, ApplicationEvent.Kind.STATUS_CHANGED, previous, app.status, "");
+        return app;
     }
 
     public Application changeStatus(long id, Status status, Long version) {
         Application app = find(id);
         checkVersion(app, version);
+        if (app.status == status) return app;
+        Status previous = app.status;
         app.status = status;
         app.updatedAt = LocalDateTime.now();
-        return repository.saveAndFlush(app);
+        repository.saveAndFlush(app);
+        recordEvent(app, ApplicationEvent.Kind.STATUS_CHANGED, previous, status, "");
+        return app;
+    }
+
+    public record Detail(Application application, List<ApplicationEvent> events) {}
+
+    @Transactional(readOnly=true)
+    public Detail detail(long id) {
+        return new Detail(find(id), events.findByApplicationIdOrderByCreatedAtDescIdDesc(id));
+    }
+
+    public Detail addNote(long id, String body, Long version) {
+        Application app = find(id);
+        checkVersion(app, version);
+        app.updatedAt = LocalDateTime.now();
+        repository.saveAndFlush(app);
+        recordEvent(app, ApplicationEvent.Kind.NOTE, null, null, body.strip());
+        return detail(id);
+    }
+
+    public Detail deleteNote(long id, long noteId, long version) {
+        Application app = find(id);
+        checkVersion(app, version);
+        ApplicationEvent event = events.findByIdAndApplicationId(noteId, id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not bulunamadı."));
+        if (event.kind != ApplicationEvent.Kind.NOTE)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Otomatik süreç kayıtları silinemez.");
+        app.updatedAt = LocalDateTime.now();
+        repository.saveAndFlush(app);
+        events.delete(event);
+        events.flush();
+        return detail(id);
+    }
+
+    private void recordEvent(Application app, ApplicationEvent.Kind kind, Status from, Status to, String body) {
+        ApplicationEvent event = new ApplicationEvent();
+        event.applicationId = app.id;
+        event.kind = kind;
+        event.fromStatus = from;
+        event.toStatus = to;
+        event.body = body;
+        event.createdAt = LocalDateTime.now();
+        events.saveAndFlush(event);
     }
 
     public Application completeFollowUp(long id, boolean completed, Long version) {

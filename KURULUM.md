@@ -25,3 +25,13 @@ Başvurular `backend/data/` klasöründedir. Sunucuyu kapatıp bu klasörü yede
 Takip planı güncellemesini ilk açışında gerekli alanlar mevcut veritabanına eklenir; eski başvurular ve notlar korunur. Güncellemeden önce sunucuyu kapatıp `backend/data/` klasörünü yedekle.
 
 Bu sürüm tek kişi ve yerel kullanım içindir. Üye girişi ve internet üzerinden erişim yoktur. Görüşme saatleri bilgisayarının yerel saatine göredir; e-posta veya bildirim gönderilmez.
+
+## Başvuru detayları ve süreç geçmişi
+
+Başvuru kartına, liste görünümündeki **Detaylar** düğmesine veya bir görüşmeye tıklayarak detay penceresini açabilirsin. Şirket özeti, ilan bağlantısı, görüşme tarihi, sonraki takip adımı ve süreç geçmişi bu pencerededir. **Başvuruyu düzenle** ile bilgileri değiştirebilirsin.
+
+- Pano veya düzenleme formundan yapılan durum değişiklikleri tarih ve saatiyle otomatik kaydedilir.
+- **Yeni bir gelişme ekle** alanına en fazla 2.000 karakterlik not yazabilirsin. Notlara kaydedildikleri tarih ve saat eklenir.
+- **Tümü / Aşamalar / Notlar** düğmeleri geçmişi filtreler. Yanlış yazılmış bir notu onay vererek silip yeniden ekleyebilirsin; otomatik aşama kayıtları tek tek silinmez.
+- Eski başvurularda geçmiş takibi mevcut durumdan başlar; bilinmeyen geçmiş tarihler oluşturulmaz. Genel notların ve mevcut başvuruların korunur.
+- CSV dosyası güncel başvuru bilgilerini içerir; süreç geçmişini içermez. Geçmiş dahil tam yedek için uygulamayı kapatıp `backend/data/` klasörünü kopyala. Başvuruyu silmek o başvurunun süreç geçmişini de siler.

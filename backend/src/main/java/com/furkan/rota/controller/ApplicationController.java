@@ -6,6 +6,8 @@ import com.furkan.rota.service.ApplicationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -18,6 +20,12 @@ public class ApplicationController {
     public ApplicationController(ApplicationService service) { this.service=service; }
     @GetMapping("/health") public Map<String,String> health() { return Map.of("service","rota-career-tracker","status","ok"); }
     @GetMapping("/applications") public List<Application> list() { return service.list(); }
+    @GetMapping("/applications/{id}") public ApplicationService.Detail detail(@PathVariable long id) { return service.detail(id); }
+    public record NoteInput(@NotBlank @Size(max=2000) String body, @NotNull @PositiveOrZero Long version) {}
+    @PostMapping("/applications/{id}/notes") @ResponseStatus(HttpStatus.CREATED)
+    public ApplicationService.Detail note(@PathVariable long id, @Valid @RequestBody NoteInput input) { return service.addNote(id,input.body(),input.version()); }
+    @DeleteMapping("/applications/{id}/notes/{noteId}")
+    public ApplicationService.Detail deleteNote(@PathVariable long id, @PathVariable long noteId, @RequestParam long version) { return service.deleteNote(id,noteId,version); }
     @PostMapping("/applications") @ResponseStatus(HttpStatus.CREATED)
     public Application create(@Valid @RequestBody ApplicationInput input) { return service.create(input); }
     @PutMapping("/applications/{id}") public Application update(@PathVariable long id, @Valid @RequestBody ApplicationInput input) { return service.update(id,input); }

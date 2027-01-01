@@ -7,6 +7,13 @@ export const statuses = {
 };
 export const jobTypes={INTERNSHIP:'Staj', FULL_TIME:'Tam zamanlı', PART_TIME:'Yarı zamanlı'};
 export const modes={REMOTE:'Uzaktan', HYBRID:'Hibrit', OFFICE:'Ofiste'};
+export function eventTitle(event){
+  const label=value=>statuses[value]?.label||'Bilinmeyen durum';
+  if(event.kind==='NOTE')return 'Gelişme notu';
+  if(event.kind==='STATUS_CHANGED')return `${label(event.fromStatus)} → ${label(event.toStatus)}`;
+  if(event.kind==='SNAPSHOT')return `Geçmiş takibi başladı · ${label(event.toStatus)}`;
+  return `Rota’ya eklendi · ${label(event.toStatus)}`;
+}
 export const localDate=(date=new Date())=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 export const formatDate=(value,options={day:'numeric',month:'short'})=>value?new Intl.DateTimeFormat('tr-TR',options).format(new Date(value.length===10?value+'T12:00:00':value)):'Tarih yok';
 export const blankApplication=()=>({company:'',position:'',jobType:'INTERNSHIP',workMode:'HYBRID',location:'',status:'SAVED',appliedOn:localDate(),interviewAt:'',link:'',notes:'',followUpOn:'',followUpNote:'',followUpDone:false});

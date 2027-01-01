@@ -47,18 +47,35 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       const patch=await call(`/applications/${app.id}/status`,'PATCH',{status:'INTERVIEW',version:app.version});assert.equal(patch.status,200);app=patch.body;
       assert.equal((await call('/examples','POST')).status,409);
     });
+    await t.test('creates an honest timeline and tracks both status update paths without duplicates',async()=>{
+      let detail=(await call(`/applications/${app.id}`)).body;
+      assert.deepEqual(detail.events.map(e=>e.kind),['STATUS_CHANGED','CREATED']);
+      assert.equal(detail.events[0].fromStatus,'APPLIED');assert.equal(detail.events[0].toStatus,'INTERVIEW');
+      assert.equal(detail.events[1].toStatus,'APPLIED');
+      const same=await call(`/applications/${app.id}/status`,'PATCH',{status:app.status,version:app.version});
+      assert.equal(same.status,200);assert.equal(same.body.version,app.version);
+      assert.equal((await call(`/applications/${app.id}`)).body.events.length,2);
+      const before=app.version;
+      const changed=await call(`/applications/${app.id}`,'PUT',{...app,status:'OFFER'});assert.equal(changed.status,200);app=changed.body;
+      assert.equal((await call(`/applications/${app.id}/status`,'PATCH',{status:'REJECTED',version:before})).status,409);
+      detail=(await call(`/applications/${app.id}`)).body;assert.equal(detail.events.length,3);assert.equal(detail.events[0].toStatus,'OFFER');
+      app=(await call(`/applications/${app.id}/status`,'PATCH',{status:'INTERVIEW',version:app.version})).body;
+      assert.equal((await call('/applications/999999')).status,404);
+    });
     await t.test('upgrades the previous table layout without changing existing applications',async()=>{
       await stop();
       // Reproduce the previous schema only in this test's disposable database.
       const h2=execFileSync('jar',['tf',jar],{encoding:'utf8'}).split(/\r?\n/).find(line=>/^BOOT-INF\/lib\/h2-[\w.\-]+\.jar$/.test(line));
       assert.ok(h2,'packaged H2 dependency');
       execFileSync('jar',['xf',jar,h2],{cwd:dir});
-      const output=execFileSync('java',['-cp',join(dir,h2),'org.h2.tools.Shell','-url','jdbc:h2:file:./data/rota','-user','sa','-password','','-sql','ALTER TABLE applications DROP COLUMN follow_up_on; ALTER TABLE applications DROP COLUMN follow_up_note; ALTER TABLE applications DROP COLUMN follow_up_done;'],{cwd:dir,encoding:'utf8'});
+      const output=execFileSync('java',['-cp',join(dir,h2),'org.h2.tools.Shell','-url','jdbc:h2:file:./data/rota','-user','sa','-password','','-sql','DROP TABLE application_events; ALTER TABLE applications DROP COLUMN follow_up_on; ALTER TABLE applications DROP COLUMN follow_up_note; ALTER TABLE applications DROP COLUMN follow_up_done;'],{cwd:dir,encoding:'utf8'});
       assert.ok(!output.includes('Error:'),output);
       await start();
       const rows=(await call('/applications')).body;
       assert.equal(rows.length,1);assert.equal(rows[0].id,app.id);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].notes,'Deneme');assert.equal(rows[0].version,app.version);
       assert.equal(rows[0].followUpOn,null);assert.equal(rows[0].followUpNote,'');assert.equal(rows[0].followUpDone,false);
+      const history=(await call(`/applications/${app.id}`)).body.events;
+      assert.equal(history.length,1);assert.equal(history[0].kind,'SNAPSHOT');assert.equal(history[0].toStatus,'INTERVIEW');assert.equal(history[0].fromStatus,null);
     });
     await t.test('follow-up validates scheduling, completes and reopens with version checks',async()=>{
       const endpoint=`/applications/${app.id}/follow-up`;
@@ -75,7 +92,33 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       assert.equal((await call(endpoint,'PATCH',{completed:false,version:oldVersion})).status,409);
       const reopened=await call(endpoint,'PATCH',{completed:false,version:app.version});assert.equal(reopened.status,200);app=reopened.body;assert.equal(app.followUpDone,false);
     });
-    await t.test('records and follow-ups survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');assert.equal(rows[0].followUpOn,'2026-12-31');assert.equal(rows[0].followUpNote,'Send portfolio');assert.equal(rows[0].followUpDone,false);});
+    let savedNoteId;
+    await t.test('dated notes validate input, protect versions and keep automatic history immutable',async()=>{
+      const endpoint=`/applications/${app.id}/notes`;
+      const before=(await call(`/applications/${app.id}`)).body.events.length;
+      for(const body of ['', '   ', 'x'.repeat(2001)])assert.equal((await call(endpoint,'POST',{body,version:app.version})).status,400);
+      assert.equal((await call(endpoint,'POST',{body:'note'})).status,400);
+      assert.equal((await call(endpoint,'POST',{body:'note',version:app.version},{Origin:'https://evil.example'})).status,403);
+      const stale=app.version;
+      const added=await call(endpoint,'POST',{body:'  İK ile görüşüldü.\n<script>alert(1)</script>  ',version:app.version});
+      assert.equal(added.status,201);app=added.body.application;
+      assert.equal(added.body.events.length,before+1);savedNoteId=added.body.events[0].id;
+      assert.equal(added.body.events[0].body,'İK ile görüşüldü.\n<script>alert(1)</script>');assert.ok(added.body.events[0].createdAt);
+      assert.equal((await call(endpoint,'POST',{body:'stale',version:stale})).status,409);
+      assert.equal((await call(`${endpoint}/${savedNoteId}?version=${stale}`,'DELETE')).status,409);
+      const automatic=added.body.events.find(e=>e.kind==='SNAPSHOT');
+      assert.equal((await call(`${endpoint}/${automatic.id}?version=${app.version}`,'DELETE')).status,400);
+      const other=(await call('/applications','POST',valid)).body;
+      assert.equal((await call(`/applications/${other.id}/notes/${savedNoteId}?version=${other.version}`,'DELETE')).status,404);
+      assert.equal((await call(`/applications/${other.id}?version=${other.version}`,'DELETE')).status,204);
+      // Competing updates using one version must yield one note and one conflict.
+      const responses=await Promise.all([call(endpoint,'POST',{body:'parallel A',version:app.version}),call(endpoint,'POST',{body:'parallel B',version:app.version})]);
+      assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+      const detail=(await call(`/applications/${app.id}`)).body;app=detail.application;assert.equal(detail.events.length,before+2);
+      const deleted=await call(`${endpoint}/${detail.events[0].id}?version=${app.version}`,'DELETE');assert.equal(deleted.status,200);app=deleted.body.application;
+      assert.equal(deleted.body.events.length,before+1);assert.ok(deleted.body.events.some(e=>e.id===savedNoteId));
+    });
+    await t.test('records and follow-ups survive a server restart',async()=>{await stop();await start();const rows=(await call('/applications')).body;assert.equal(rows.length,1);assert.equal(rows[0].company,'Güncel Firma');assert.equal(rows[0].status,'INTERVIEW');assert.equal(rows[0].followUpOn,'2026-12-31');assert.equal(rows[0].followUpNote,'Send portfolio');assert.equal(rows[0].followUpDone,false);const detail=(await call(`/applications/${app.id}`)).body;assert.equal(detail.events.filter(e=>e.kind==='SNAPSHOT').length,1);assert.ok(detail.events.some(e=>e.id===savedNoteId&&e.kind==='NOTE'));});
     await t.test('clearing a follow-up leaves application details intact',async()=>{
       const cleared=await call(`/applications/${app.id}`,'PUT',{...app,followUpOn:null,followUpNote:'',followUpDone:false});assert.equal(cleared.status,200);app=cleared.body;
       assert.equal(app.followUpOn,null);assert.equal(app.followUpNote,'');assert.equal(app.company,'Güncel Firma');assert.equal(app.notes,'Deneme');
@@ -84,6 +127,7 @@ test('Java API and persistent database workflow', {timeout:120000},async t=>{
       assert.equal((await call(`/applications/${app.id}?version=0`,'DELETE')).status,409);
       assert.equal((await call(`/applications/${app.id}?version=${app.version}`,'DELETE')).status,204);
       assert.equal((await call(`/applications/${app.id}?version=${app.version}`,'DELETE')).status,404);
+      assert.equal((await call(`/applications/${app.id}`)).status,404);
     });
     await t.test('demo reset removes only example records',async()=>{
       const demo=await call('/examples','POST');assert.equal(demo.status,200);assert.equal(demo.body.length,6);assert.ok(demo.body.every(a=>a.demo));

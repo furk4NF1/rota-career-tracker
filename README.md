@@ -12,6 +12,8 @@ A local job and internship application tracker built with **Java 17, Spring Boot
 - View totals, active applications, offers and upcoming interviews.
 - Plan one follow-up per application with a date and a short next step. Review overdue, today, upcoming and completed tasks, then complete or reopen them without changing the application stage.
 - See follow-up badges on application cards and an attention summary on the overview. CSV exports include the follow-up date, note and completion status.
+- Open an application card, list row's Details button or interview entry to see its company summary, listing link, interview, next step and an animated process timeline in one detail window.
+- Record stage transitions automatically, whether changed on the board or in the edit form. Add timestamped development notes (up to 2,000 characters), filter notes/stages, and delete a note after confirmation. Automatic stage records cannot be deleted individually.
 - Export filtered applications to UTF-8 CSV with spreadsheet formula protection.
 - Explore six explicitly fictional example applications; remove examples without deleting personal records.
 - Keep data across restarts in a local database. Version checks prevent stale tabs from silently overwriting changes.
@@ -92,6 +94,9 @@ React sends a request to the controller; the service validates the workflow and 
 | --- | --- | --- |
 | GET | `/api/health` | Service identity and health |
 | GET / POST | `/api/applications` | List / create |
+| GET | `/api/applications/{id}` | Application and newest-first process events |
+| POST | `/api/applications/{id}/notes` | Add a dated note using `body` and current `version`; returns refreshed detail |
+| DELETE | `/api/applications/{id}/notes/{noteId}?version=...` | Remove only a note belonging to that application; returns refreshed detail |
 | PUT | `/api/applications/{id}` | Edit using current `version` |
 | PATCH | `/api/applications/{id}/status` | Change `status` with `version` |
 | PATCH | `/api/applications/{id}/follow-up` | Set `completed` (boolean) with the current `version` |
@@ -115,6 +120,8 @@ Build the JAR before running API tests. They start Java on an available port wit
 
 Frontend tests cover Turkish search, combined filters, interview ordering, local dates, follow-up buckets and CSV escaping. API tests also verify follow-up validation, completion/reopening, stale updates, persistence and upgrading an old table layout in a disposable database. The migration test uses the JDK `jar` tool to run the packaged H2 utility. `mvn package` alone does not run the Node-based API tests.
 
+Timeline checks cover both stage-change paths, unchanged stages, old-schema snapshots, note validation, note/application ownership, immutable automatic events, restart persistence, and competing note writes (one succeeds, one conflicts). UI checks include note creation, stage changes through the editor, timeline filters, literal HTML-like text and a mobile layout without horizontal overflow.
+
 ## Scope and data
 
 This is a **single-user local application**, bound to `127.0.0.1`. It has no accounts, cloud sync, automatic applications, email reminders or external job-board integration. Interview times use the computer's local timezone; notifications are not sent.
@@ -124,5 +131,7 @@ The launcher stores records in `backend/data/`. Stop the app before backing up t
 The schema uses `CREATE TABLE IF NOT EXISTS` and is validated at startup. The follow-up upgrade adds nullable `follow_up_on`, a blank `follow_up_note` and false `follow_up_done` using idempotent `ADD COLUMN IF NOT EXISTS` statements. Existing applications and notes are preserved. Stop the application and back up `backend/data/` before upgrading. Future schema changes also need data-preserving migrations. Multi-user hosting would require authentication, ownership checks, HTTPS and production infrastructure.
 
 Follow-ups are an in-app checklist, not automatic email or operating-system reminders. They use the computer's calendar date, refresh as the day changes and remain independent of application stages. Editing a follow-up's date or note in the form reopens it; clearing the follow-up leaves the application intact. Each application stores only its current follow-up, not a task history.
+
+Process history is stored separately in `application_events`. The additive upgrade creates the table and one current-state snapshot for each existing application without events. It does not invent past stage transitions or infer when an application entered its current stage. New records receive a creation event; later stage changes and development notes receive server-local timestamps. Editing other fields does not create a stage event. General notes remain editable in the application form; dated notes are separate, append-only entries that may be deleted and replaced if needed. CSV exports still contain the current application summary, not the process timeline. Back up the entire database to preserve history. Deleting an application (including a demo application) also deletes its events through a foreign-key cascade.
 
 Türkçe başlangıç: [KURULUM.md](KURULUM.md).
